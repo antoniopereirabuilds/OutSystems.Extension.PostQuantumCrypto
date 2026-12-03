@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # NuGet packages (both projects keep packages.lock.json; Dependabot updates the lock files too).
+  - package-ecosystem: "nuget"
+    directories:
+      - "/OutSystems.PostQuantumCrypto"
+      - "/OutSystems.PostQuantumCrypto.UnitTests"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      test-dependencies:
+        patterns:
+          - "Microsoft.NET.Test.Sdk"
+          - "xunit*"
+          - "coverlet*"
+
+  # GitHub Actions (pinned to commit SHAs; Dependabot bumps the SHA and the version comment together).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # .NET SDK pinned in global.json (patch updates within the pinned feature band).
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    schedule:
+      interval: "weekly"

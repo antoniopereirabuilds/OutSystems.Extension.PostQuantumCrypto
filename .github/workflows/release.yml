@@ -1,0 +1,148 @@
+name: Build and Package Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+# Default for every job: read-only. Only the final "release" job is granted write / OIDC permissions.
+permissions:
+  contents: read
+
+env:
+  PROJECT_NAME: OutSystems.PostQuantumCrypto
+  PRODUCT_NAME: PostQuantumCrypto
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Build, test (gatekeeper), publish and package. Read-only token.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build, test and package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # The tag name is passed through the environment and always quoted in scripts (no ${{ }} inside run:).
+      VERSION: ${{ github.ref_name }}
+
+    # Every action is pinned to a full commit SHA (the tag in the comment is informational; Dependabot updates both).
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Validate tag name
+      run: |
+        if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*$'; then
+          echo "Refusing to package: unexpected tag name." >&2
+          exit 1
+        fi
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        # SDK pinned by the repository global.json (10.0.404, rollForward latestPatch); no floating SDK version.
+        global-json-file: global.json
+
+    # packages.lock.json must match exactly (the library lock file includes the linux-x64 target).
+    - name: Restore dependencies (locked)
+      run: dotnet restore "${PROJECT_NAME}.UnitTests/${PROJECT_NAME}.UnitTests.csproj" --locked-mode
+
+    # --- THE GATEKEEPER: RUN TESTS ---
+
+    - name: Run Tests
+      run: |
+        dotnet test "${PROJECT_NAME}.UnitTests/${PROJECT_NAME}.UnitTests.csproj" \
+        --configuration Release \
+        --no-restore \
+        --nologo \
+        --collect:"XPlat Code Coverage" \
+        --results-directory ./coverage
+
+    # Coverage gate: no release if overall line coverage is below 85 %.
+    # Plain script (no third-party action or container image runs in the job that builds the release package).
+    - name: Coverage gate
+      run: python3 .github/scripts/coverage_gate.py 85
+
+    # --- PACKAGING STEPS (only run if tests pass) ---
+    # GITHUB_ACTIONS=true turns on ContinuousIntegrationBuild (deterministic, path-mapped build);
+    # DebugType=embedded means no separate .pdb is published.
+
+    - name: Publish App
+      run: |
+        dotnet publish "${PROJECT_NAME}/${PROJECT_NAME}.csproj" \
+        -c Release \
+        -r linux-x64 \
+        --self-contained false \
+        --no-restore \
+        -o ./publish
+
+    - name: Check package contents
+      run: |
+        test -f ./publish/LICENSE
+        test -f ./publish/THIRD-PARTY-NOTICES.txt
+        test -f "./publish/${PROJECT_NAME}.dll"
+        if find ./publish -name '*.pdb' | grep -q .; then echo "Unexpected .pdb in package" >&2; exit 1; fi
+
+    - name: Create Versioned Zip and SHA256SUMS
+      run: |
+        ZIP="${PRODUCT_NAME}_${VERSION}.zip"
+        (cd ./publish && zip -X -r "../${ZIP}" .)
+        sha256sum "${ZIP}" > SHA256SUMS
+        cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload package artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-package
+        path: |
+          ${{ env.PRODUCT_NAME }}_*.zip
+          SHA256SUMS
+        if-no-files-found: error
+        retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 2. Attest and publish. The only job with write / OIDC permissions; it runs no repository code.
+  # ---------------------------------------------------------------------------
+  release:
+    name: Attest and publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the GitHub release
+      id-token: write        # OIDC token for the Sigstore provenance signature
+      attestations: write    # store the build provenance attestation
+
+    steps:
+    - name: Download package artifact
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-package
+        path: dist
+
+    - name: Verify checksums
+      working-directory: dist
+      run: sha256sum -c SHA256SUMS
+
+    - name: Attest build provenance
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: dist/${{ env.PRODUCT_NAME }}_*.zip
+
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      with:
+        files: |
+          dist/${{ env.PRODUCT_NAME }}_*.zip
+          dist/SHA256SUMS
+        name: Release ${{ github.ref_name }}
+        draft: false
+        prerelease: false
+        generate_release_notes: true
+        fail_on_unmatched_files: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

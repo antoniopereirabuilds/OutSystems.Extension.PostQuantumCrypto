@@ -1,0 +1,61 @@
+name: CI - Run Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+env:
+  PROJECT_NAME: OutSystems.PostQuantumCrypto
+  PRODUCT_NAME: PostQuantumCrypto
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+
+    # Every action is pinned to a full commit SHA (the tag in the comment is informational; Dependabot updates both).
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        # SDK pinned by the repository global.json (10.0.404, rollForward latestPatch); no floating SDK version.
+        global-json-file: global.json
+
+    # packages.lock.json must match exactly; any drift fails the build.
+    - name: Restore dependencies (locked)
+      run: dotnet restore "${PROJECT_NAME}.UnitTests/${PROJECT_NAME}.UnitTests.csproj" --locked-mode
+
+    - name: Run Tests
+      run: |
+        dotnet test "${PROJECT_NAME}.UnitTests/${PROJECT_NAME}.UnitTests.csproj" \
+        --configuration Release \
+        --no-restore \
+        --nologo \
+        --collect:"XPlat Code Coverage" \
+        --results-directory ./coverage
+
+    # Coverage gate: fails the job if overall line coverage is below 85 %. Plain script, no third-party container.
+    - name: Coverage gate
+      run: python3 .github/scripts/coverage_gate.py 85
+
+    - name: Upload Coverage Report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: coverage-report
+        path: coverage/**/coverage.cobertura.xml
+        retention-days: 30

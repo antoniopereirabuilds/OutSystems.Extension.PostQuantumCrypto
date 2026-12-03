@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../OutSystems.PostQuantumCrypto.UnitTests/OutSystems.PostQuantumCrypto.UnitTests.csproj" />
+  <Project Path="OutSystems.PostQuantumCrypto.csproj" />
+</Solution>

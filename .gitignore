@@ -1,0 +1,96 @@
+## =========================================================================
+## .NET / Visual Studio
+## =========================================================================
+
+# Build artifacts
+[Bb]in/
+[Oo]bj/
+out/
+artifacts/
+publish/
+
+# User-specific files
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+
+# Visual Studio cache & temporary files
+.vs/
+*.opendb
+*.dbmdl
+*.VC.db
+*.VC.opendb
+
+# MSBuild / Roslyn logs
+*.log
+*.binlog
+*.msvcclog
+
+## =========================================================================
+## NuGet
+## =========================================================================
+
+# Restore artifacts
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+
+# Package cache
+packages/
+
+## =========================================================================
+## Release Assets (Zips & Packages)
+## =========================================================================
+
+# Specific requested patterns
+PostQuantumCrypto_Asset.zip
+PostQuantumCrypto_v*.zip
+
+# General safety for all compressed files
+*.zip
+*.tar.gz
+*.7z
+*.nupkg
+
+## =========================================================================
+## IDE / Editor Specific
+## =========================================================================
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# Windows / macOS system files
+.DS_Store
+Thumbs.db
+
+## =========================================================================
+## Environment & Testing
+## =========================================================================
+
+# Secrets and Local Config
+.env
+*.dev.local
+appsettings.Development.json
+
+# Test Results & Coverage
+TestResults/
+coverage/
+*.sequenced
+*.coverage
+*.opencoverxml
+
+## =========================================================================
+## Claude Code
+## =========================================================================
+.claude/
